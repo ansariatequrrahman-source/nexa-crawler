@@ -43,8 +43,45 @@ SEED_URLS = [
     "https://en.wikipedia.org/wiki/Bollywood",
     "https://en.wikipedia.org/wiki/YouTube",
     "https://en.wikipedia.org/wiki/WhatsApp",
+    "https://en.wikipedia.org/wiki/List_of_Indian_film_actors",
+    "https://en.wikipedia.org/wiki/List_of_Indian_film_actresses",
+    "https://en.wikipedia.org/wiki/Shah_Rukh_Khan",
+    "https://en.wikipedia.org/wiki/Salman_Khan",
+    "https://en.wikipedia.org/wiki/Aamir_Khan",
+    "https://en.wikipedia.org/wiki/Amitabh_Bachchan",
+    "https://en.wikipedia.org/wiki/Akshay_Kumar",
+    "https://en.wikipedia.org/wiki/Deepika_Padukone",
+    "https://en.wikipedia.org/wiki/Priyanka_Chopra",
+    "https://en.wikipedia.org/wiki/Alia_Bhatt",
+    "https://en.wikipedia.org/wiki/List_of_American_film_actresses",
+    "https://en.wikipedia.org/wiki/List_of_American_television_actors",
+    "https://en.wikipedia.org/wiki/Tom_Cruise",
+    "https://en.wikipedia.org/wiki/Leonardo_DiCaprio",
+    "https://en.wikipedia.org/wiki/Brad_Pitt",
+    "https://en.wikipedia.org/wiki/Dwayne_Johnson",
+    "https://en.wikipedia.org/wiki/Will_Smith",
+    "https://en.wikipedia.org/wiki/Robert_Downey_Jr.",
+    "https://en.wikipedia.org/wiki/Scarlett_Johansson",
+    "https://en.wikipedia.org/wiki/Angelina_Jolie",
+    "https://en.wikipedia.org/wiki/List_of_highest-grossing_Indian_films",
+    "https://en.wikipedia.org/wiki/List_of_highest-grossing_films",
+    "https://en.wikipedia.org/wiki/Lists_of_Bollywood_films",
+    "https://en.wikipedia.org/wiki/Lists_of_American_films",
+    "https://en.wikipedia.org/wiki/Academy_Award_for_Best_Picture",
+    "https://en.wikipedia.org/wiki/Filmfare_Award_for_Best_Film",
+    "https://en.wikipedia.org/wiki/List_of_sovereign_states",
+    "https://en.wikipedia.org/wiki/List_of_national_capitals",
+    "https://en.wikipedia.org/wiki/Member_states_of_the_United_Nations",
+    "https://en.wikipedia.org/wiki/Time_100",
+    "https://en.wikipedia.org/wiki/List_of_Nobel_laureates",
+    "https://en.wikipedia.org/wiki/Forbes_list_of_the_World%27s_Most_Powerful_People",
+    "https://en.wikipedia.org/wiki/List_of_heads_of_state_and_government",
+    "https://en.wikipedia.org/wiki/Cristiano_Ronaldo",
+    "https://en.wikipedia.org/wiki/Lionel_Messi",
+    "https://en.wikipedia.org/wiki/Virat_Kohli",
+    "https://en.wikipedia.org/wiki/Elon_Musk",
 ]
-MAX_PAGES = 250
+MAX_PAGES = 300
 
 
 def fetch(url):
@@ -105,21 +142,22 @@ def crawl_and_push():
                     continue
                 if item["title"] and item["snippet"]:
                     collected.append(item)
+                random.shuffle(links)
                 for link in links:
                     if link not in visited and len(queue) < 600:
                         queue.append(link)
     print(f"Crawled {len(collected)} pages")
-    for i in range(0, len(collected), 15):
-        chunk = collected[i:i + 15]
+    for i in range(0, len(collected), 40):
+        chunk = collected[i:i + 40]
         data = json.dumps({"items": chunk}).encode("utf-8")
         req = urllib.request.Request(
             SERVER_INGEST_URL, data=data,
             headers={"Content-Type": "application/json"}, method="POST")
         try:
             res = urllib.request.urlopen(req, timeout=60)
-            print(f"Ingest {i // 15 + 1}: {res.read().decode()[:100]}")
+            print(f"Ingest {i // 40 + 1}: {res.read().decode()[:100]}")
         except Exception as e:
-            print(f"Ingest {i // 15 + 1} failed: {e}")
+            print(f"Ingest {i // 40 + 1} failed: {e}")
 
 
 if __name__ == "__main__":
