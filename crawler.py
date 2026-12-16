@@ -8,7 +8,6 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 SERVER_INGEST_URL = "https://nexa-search-zeta.vercel.app/ingest"
 SEED_URLS = [
-    "https://en.wikipedia.org/wiki/Portal:Current_events",
     "https://en.wikipedia.org/wiki/Artificial_intelligence",
     "https://en.wikipedia.org/wiki/Machine_learning",
     "https://en.wikipedia.org/wiki/Quantum_computing",
@@ -84,40 +83,41 @@ SEED_URLS = [
 MAX_PAGES = 300
 
 
-def fetch(url):
-    req = urllib.request.Request(url, headers={"User-Agent": "NexaBot/1.0"})
-    html = urllib.request.urlopen(req, timeout=8).read().decode(
-        "utf-8", errors="ignore")
-    m = re.search(r"<title>(.*?)</title>", html, re.S)
-    title = (re.sub(r"\s+", " ", m.group(1))
-             .replace(" - Wikipedia", "").strip()) if m else url
-    paras = [re.sub(r"<[^>]+>", " ", p)
-             for p in re.findall(r"<p[^>]*>(.*?)</p>", html, re.S)]
-    paras = [re.sub(r"\s+", " ", p).strip()
-             for p in paras if len(p.strip()) > 60]
-    snippet = paras[0][:200] if paras else title
-    links = []
-    # Body links API se (page HTML me links script me chhupe hote hain)
-    try:
-        title_q = urllib.parse.quote(
-            url.rsplit("/wiki/", 1)[-1].replace("_", " "))
-        api = ("https://en.wikipedia.org/w/api.php?action=query"
-               "&format=json&formatversion=2&prop=links&plnamespace=0"
-               "&pllimit=max&titles=" + title_q)
-        req2 = urllib.request.Request(
-            api, headers={"User-Agent": "NexaBot/1.0"})
-        data = json.loads(urllib.request.urlopen(
-            req2, timeout=8).read().decode("utf-8", "ignore"))
-        for page in data.get("query", {}).get("pages", []):
-            for link in page.get("links", []):
-                t = link.get("title", "")
-                if t and ":" not in t:
-                    links.append("https://en.wikipedia.org/wiki/"
-                                 + urllib.parse.quote(t.replace(" ", "_")))
-    except Exception:
-        pass
-    return {"title": title, "url": url, "snippet": snippet}, links
+UA = {"User-Agent": "NexaSearchBot/1.0 "
+      "(https://nexa-search-zeta.vercel.app; "
+      "github.com/ansariatequrrahman-source/nexa-crawler)"}
 
+
+def fetch(url):
+    # Wikipedia API se title + intro + links (HTML scrape GitHub
+    # runner par block ho raha tha, is liye API use karo)
+    title_q = urllib.parse.unquote(
+        url.rsplit("/wiki/", 1)[-1]).replace("_", " ")
+    api = ("https://en.wikipedia.org/w/api.php?action=query"
+           "&format=json&formatversion=2&redirects=1"
+           "&prop=extracts|links&exintro=1&explaintext=1"
+           "&plnamespace=0&pllimit=max&titles="
+           + urllib.parse.quote(title_q))
+    req = urllib.request.Request(api, headers=UA)
+    data = json.loads(urllib.request.urlopen(
+        req, timeout=15).read().decode("utf-8", "ignore"))
+    pages = data.get("query", {}).get("pages", [])
+    if not pages or pages[0].get("missing"):
+        raise ValueError("missing page: " + url)
+    page = pages[0]
+    title = page.get("title", title_q)
+    extract = re.sub(r"\s+", " ", page.get("extract", "")).strip()
+    snippet = extract[:200] if extract else title
+    links = []
+    for link in page.get("links", []):
+        t = link.get("title", "")
+        if t and ":" not in t:
+            links.append("https://en.wikipedia.org/wiki/"
+                         + urllib.parse.quote(t.replace(" ", "_")))
+    final_url = ("https://en.wikipedia.org/wiki/"
+                 + urllib.parse.quote(title.replace(" ", "_")))
+    return {"title": title, "url": final_url,
+            "snippet": snippet}, links
 
 def crawl_and_push():
     visited = set()
@@ -147,6 +147,9 @@ def crawl_and_push():
                     if link not in visited and len(queue) < 600:
                         queue.append(link)
     print(f"Crawled {len(collected)} pages")
+    if not collected:
+        raise SystemExit("ERROR: 0 pages crawled, fetch block/fail")
+    total_added = 0
     for i in range(0, len(collected), 40):
         chunk = collected[i:i + 40]
         data = json.dumps({"items": chunk}).encode("utf-8")
@@ -155,9 +158,15 @@ def crawl_and_push():
             headers={"Content-Type": "application/json"}, method="POST")
         try:
             res = urllib.request.urlopen(req, timeout=60)
-            print(f"Ingest {i // 40 + 1}: {res.read().decode()[:100]}")
+            out = json.loads(res.read().decode())
+            total_added += out.get("added", 0)
+            print(f"Ingest {i // 40 + 1}: added={out.get('added')} "
+                  f"total={out.get('indexed_pages')}")
         except Exception as e:
             print(f"Ingest {i // 40 + 1} failed: {e}")
+    print(f"Total added: {total_added}")
+    if total_added == 0:
+        raise SystemExit("ERROR: ingest se 0 page add hue")
 
 
 if __name__ == "__main__":
